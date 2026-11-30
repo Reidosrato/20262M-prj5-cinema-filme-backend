@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   Max,
   Min,
   validateSync,
@@ -19,6 +20,15 @@ class EnvironmentVariables {
   @Min(1)
   @Max(65535)
   PORT: number = 3000;
+
+  @IsString()
+  @IsUrl(
+    { protocols: ['redis', 'rediss'], require_tld: false },
+    {
+      message: 'REDIS_URL deve começar com redis:// ou rediss://',
+    },
+  )
+  REDIS_URL: string = 'redis://localhost:6379';
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {

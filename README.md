@@ -1,96 +1,145 @@
-# 20262M-prj5-cinema-filme-backend
-# API de filmes
+# API de Cinema
 
-Projeto de uma API para cadastrar e consultar filmes. Foi feito com NestJS, Prisma e MySQL.
+Backend do projeto de cinema da disciplina. A API gerencia filmes, salas e sessões usando NestJS, Prisma e MySQL.
 
-## Como rodar
+## Requisitos
 
-Precisa ter Node.js 22 ou superior e acesso a um banco MySQL.
+Você vai precisar de:
 
-1. Instale as dependências:
+- Node.js 22 ou mais novo
+- npm
+- MySQL
+- Redis
+- Docker e Docker Compose, caso queira executar em containers
 
-   ```bash
-   npm ci
-   ```
+## Executando localmente
 
-2. Copie `.env.example` para `.env` e coloque os dados do seu banco em `DATABASE_URL`.
+Instale as dependências:
 
-   No Windows:
+```bash
+npm ci
+```
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+Copie o arquivo de exemplo e configure as URLs do MySQL e do Redis:
 
-3. Gere o Prisma Client:
+```powershell
+Copy-Item .env.example .env
+```
 
-   ```bash
-   npm run prisma:generate
-   ```
+Exemplo:
 
-4. Crie/atualize as tabelas do schema no banco:
+```env
+DATABASE_URL="mysql://usuario:senha@localhost:3306/cinema"
+PORT=3000
+REDIS_URL="redis://localhost:6379"
+```
 
-   ```bash
-   npx prisma db push
-   ```
+Com o arquivo `.env` configurado, inicie o Redis pelo Compose:
 
-   Esse comando aplica `prisma/schema.prisma` diretamente no MySQL, criando as tabelas `filme`, `sala` e `sessao` e seus relacionamentos. Para um banco compartilhado ou produção, use migrações versionadas (`npm run prisma:migrate`) em vez de alterar o schema diretamente.
+```bash
+docker compose up -d redis
+```
 
-5. Inicie a API:
+Com o MySQL e o Redis disponíveis, gere o Prisma Client e crie as tabelas:
 
-   ```bash
-   npm run start:dev
-   ```
+```bash
+npm run prisma:generate
+npx prisma db push
+```
 
-A API local fica em `http://localhost:3000`. Não compartilhe o arquivo `.env`, pois ele pode conter a senha do banco.
+Depois execute:
+
+```bash
+npm run start:dev
+```
+
+A aplicação fica disponível em `http://localhost:3000`.
+
+Não envie o arquivo `.env` para o repositório. Ele pode conter a senha do banco.
 
 ## Docker
 
-É necessário ter Docker Engine e Docker Compose v2 instalados. Configure `DATABASE_URL` com uma URL MySQL acessível a partir do container e execute:
+O banco precisa ser acessível pelo container. Para usar MySQL no próprio computador, normalmente o endereço `localhost` não vai funcionar dentro do Docker; use `host.docker.internal`.
 
 ```powershell
-$env:DATABASE_URL = "mysql://usuario:senha@host-do-mysql:3306/nome_do_banco"
+$env:DATABASE_URL = "mysql://usuario:senha@host-do-mysql:3306/cinema"
 docker compose up --build
 ```
 
-A API ficará disponível em `http://localhost:3000`. Para um banco MySQL rodando no computador host, não use `localhost` na URL dentro do container: use um endereço acessível pelo Docker, como `host.docker.internal` quando suportado. O Compose verifica a disponibilidade HTTP da API; ele não cria nem migra tabelas.
+O Compose também inicia o Redis. Ele não cria nem atualiza as tabelas do MySQL.
 
-O Dockerfile usa build multi-stage, executa o processo como usuário sem privilégios e gera o Prisma Client durante o build. A URL fictícia usada nessa geração não é uma credencial e não é usada para conectar ao banco. O `.dockerignore` impede que `.env`, `.git`, `node_modules` e `dist` sejam enviados para o build.
+## Cache e fila
 
-## Jenkins
+O Redis é usado para cache e para a fila de relatórios. Não foi necessário alterar o schema do MySQL.
 
-O [Jenkinsfile](./Jenkinsfile) valida o schema, executa lint e build, constrói a imagem e faz deploy quando a branch é `main`. O deploy ocorre no Docker Engine acessível pelo agente Jenkins; não há publicação em registry.
+As consultas `GET /filmes`, `GET /filmes/:id`, `GET /salas` e `GET /salas/:id` usam cache por 60 segundos. Quando um filme ou sala é criado, atualizado ou excluído, as chaves correspondentes são invalidadas para que a próxima consulta busque os dados atuais no MySQL.
 
-Pré-requisitos do agente:
+Para gerar um resumo das sessões em segundo plano, envie:
 
-- Linux com Node.js 22+, npm, Docker Engine e Docker Compose v2;
-- permissão para executar comandos Docker;
-- credencial do tipo **Secret text** com ID `cinema-database-url`, cujo conteúdo é a URL MySQL completa.
+```text
+POST /relatorios/sessoes
+```
 
-Configure o Jenkins como pipeline multibranch (ou disponibilize `BRANCH_NAME`/`GIT_BRANCH`) para que o deploy seja restrito à branch principal. Configure também a rede/firewall para que o container alcance o servidor MySQL. O pipeline não executa `prisma db push` nem migrações no banco.
+A API responde `202 Accepted` com o identificador do trabalho. Consulte o andamento ou o resultado usando:
 
-## Rotas
+```text
+GET /relatorios/sessoes/:jobId
+```
 
-Use `http://localhost:3000` como endereço base:
+Quando termina, a consulta retorna o total de sessões e a quantidade por status. A fila usa BullMQ sobre Redis e tenta cada trabalho até três vezes. Resultados concluídos ficam disponíveis por até uma hora; trabalhos com falha, por até um dia.
 
-- `GET /filmes` - ver todos os filmes
-- `GET /filmes/:id` - buscar um filme
-- `POST /filmes` - cadastrar um filme
-- `PATCH /filmes/:id` - atualizar um filme
-- `DELETE /filmes/:id` - apagar um filme
-- `GET /salas` e `GET /salas/:id` - consultar salas
-- `POST /salas`, `PATCH /salas/:id` e `DELETE /salas/:id` - gerenciar salas
-- `GET /sessoes` e `GET /sessoes/:id` - consultar sessões
-- `POST /sessoes`, `PATCH /sessoes/:id` e `DELETE /sessoes/:id` - gerenciar sessões
+Se o Redis ficar indisponível, as consultas com cache continuam buscando os dados no MySQL e registram o problema no log. A fila não consegue processar novos relatórios nesse período, e `/health` sinaliza a indisponibilidade.
 
-No cadastro, envie `status` como número inteiro. O serviço também tem um endereço público pelo Gateway: `http://academico3.rj.senac.br/cinema/filmes`. O caminho completo das rotas públicas depende de como o Gateway está configurado.
+## Testes e verificações
 
-O cadastro de sala recebe `nome`, `capacidade`, `tipoSala` (`2D`, `3D` ou `IMAX`) e `status`. O cadastro de sessão recebe `filmeId`, `salaId`, `dataHoraInicio`, `dataHoraFim` e `status`; filme e sala precisam existir.
+```bash
+npm test
+npm run lint
+npm run build
+```
 
-## Exemplos de cadastro
+Há um endpoint de healthcheck em:
 
-Os exemplos abaixo usam `curl.exe` no Windows e criam os registros na ordem necessária: filme, sala e sessão. Troque as datas e os valores conforme necessário.
+```text
+GET /health
+```
 
-### Cadastrar filme
+Ele verifica a conexão com o MySQL e o Redis. Responde com HTTP 200 quando ambos estão disponíveis.
+
+## Endpoints
+
+### Filmes
+
+- `GET /filmes`
+- `GET /filmes/:id`
+- `POST /filmes`
+- `PATCH /filmes/:id`
+- `DELETE /filmes/:id`
+
+### Salas
+
+- `GET /salas`
+- `GET /salas/:id`
+- `POST /salas`
+- `PATCH /salas/:id`
+- `DELETE /salas/:id`
+
+### Sessões
+
+- `GET /sessoes`
+- `GET /sessoes/:id`
+- `POST /sessoes`
+- `PATCH /sessoes/:id`
+- `DELETE /sessoes/:id`
+
+### Relatórios
+
+- `POST /relatorios/sessoes` — coloca a geração do resumo na fila e retorna um `jobId`
+- `GET /relatorios/sessoes/:jobId` — consulta o status ou o resultado do trabalho
+
+## Exemplos
+
+No cadastro de filme:
 
 ```powershell
 curl.exe -X POST http://localhost:3000/filmes `
@@ -98,7 +147,7 @@ curl.exe -X POST http://localhost:3000/filmes `
   -d '{"titulo":"Meu filme","sinopse":"Uma sinopse","classificacao":"Livre","duracaoMinutos":110,"genero":"Drama","idioma":"Português","dataLancamento":"2026-01-15T00:00:00.000Z","trailer":"https://example.com/trailer","status":1}'
 ```
 
-### Cadastrar sala
+Para cadastrar uma sala:
 
 ```powershell
 curl.exe -X POST http://localhost:3000/salas `
@@ -106,9 +155,7 @@ curl.exe -X POST http://localhost:3000/salas `
   -d '{"nome":"Sala 1","capacidade":120,"tipoSala":"2D","status":1}'
 ```
 
-### Cadastrar sessão
-
-Use os IDs retornados pelas chamadas anteriores em `filmeId` e `salaId`.
+Para cadastrar uma sessão, use os IDs existentes de um filme e de uma sala:
 
 ```powershell
 curl.exe -X POST http://localhost:3000/sessoes `
@@ -116,4 +163,10 @@ curl.exe -X POST http://localhost:3000/sessoes `
   -d '{"filmeId":1,"salaId":1,"dataHoraInicio":"2026-01-15T19:00:00.000Z","dataHoraFim":"2026-01-15T20:50:00.000Z","status":1}'
 ```
 
-Sessões referenciam filme e sala existentes. Não é possível excluir um filme ou sala enquanto houver sessões vinculadas.
+Os tipos de sala aceitos são `2D`, `3D` e `IMAX`. Não é possível apagar um filme ou uma sala enquanto houver sessões usando esse registro.
+
+## Jenkins
+
+O Jenkinsfile faz a validação do projeto em branches abertas e cria a imagem Docker. O deploy acontece quando a pipeline roda na branch `main`.
+
+No Jenkins, é necessário criar uma credencial do tipo Secret text com o ID `cinema-database-url`. O valor deve ser a URL completa do banco MySQL usada em produção.
