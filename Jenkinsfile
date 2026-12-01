@@ -145,7 +145,7 @@ pipeline {
             ====================================
              CINEMA
              DEPLOY EXECUTADO COM SUCESSO
-             PORTA: 7504
+             PORTA: 7512
             ====================================
             '''
         }
