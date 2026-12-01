@@ -41,7 +41,7 @@ pipeline {
                         
                             npx -y @infisical/cli export \
                                 --env="dev" \
-                                --path="/hemovida" \
+                                --path="/cinema-filme" \
                                 --token="$INFISICAL_TOKEN" \
                                 > .env
                         
