@@ -83,6 +83,9 @@ pipeline {
                 sh '''
                     set -eu
 
+                    docker compose down --remove-orphans || true
+                    docker rm -f "$APP_NAME" || true
+
                     docker compose up -d --no-build \
                         --force-recreate
 
