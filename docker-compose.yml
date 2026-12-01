@@ -9,7 +9,7 @@ services:
     container_name: cinema-filmes
 
     ports:
-      - "7503:7503"
+      - "7504:7503"
 
     env_file:
       - .env

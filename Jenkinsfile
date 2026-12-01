@@ -119,6 +119,18 @@ pipeline {
                     echo "Container em execução."
                     docker compose ps
 
+                    docker exec "$APP_NAME" node -e '
+                        fetch("http://127.0.0.1:7503/health")
+                          .then((response) => {
+                            console.log(`API health HTTP ${response.status}`);
+                            if (!response.ok) process.exit(1);
+                          })
+                          .catch((error) => {
+                            console.error(error);
+                            process.exit(1);
+                          });
+                    '
+
                     echo "Versão do Node.js no container:"
                     docker exec "$APP_NAME" node -v
                 '''
@@ -133,7 +145,7 @@ pipeline {
             ====================================
              CINEMA
              DEPLOY EXECUTADO COM SUCESSO
-             PORTA: 7503
+             PORTA: 7504
             ====================================
             '''
         }
