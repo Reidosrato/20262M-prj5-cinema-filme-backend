@@ -1,46 +1,19 @@
 services:
-  cinema-filme-backend:
-    image: cinema-filme-backend:${IMAGE_TAG:-latest}
+  cinema-filmes:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: cinema-filme-backend
-    restart: unless-stopped
+
+    image: cinema-filmes:latest
+
+    container_name: cinema-filmes
+
     ports:
-      - "${HOST_PORT:-3000}:3000"
+      - "7503:7503"
+
+    env_file:
+      - .env
+
     environment:
       NODE_ENV: production
-      PORT: "3000"
-      DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL no ambiente}
-      REDIS_URL: redis://redis:6379
-    depends_on:
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:3000/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-
-  redis:
-    image: redis:7-alpine
-    container_name: cinema-filme-redis
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "127.0.0.1:6379:6379"
-    volumes:
-      - cinema-redis-data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-volumes:
-  cinema-redis-data:
+      PORT: "7503"
