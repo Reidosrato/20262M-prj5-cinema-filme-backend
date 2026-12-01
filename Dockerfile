@@ -1,40 +1,36 @@
-FROM node:22-bookworm-slim AS base
+# Imagem Node.js 24
+FROM node:24-bookworm-slim
 
+# Diretório da aplicação
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates openssl \
-    && rm -rf /var/lib/apt/lists/*
+# Dependências necessárias ao Prisma
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        openssl \
+        ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
 
-FROM base AS dependencies
+# Copiar arquivos de dependências
+COPY package*.json ./
 
-COPY package.json package-lock.json ./
+# Instalar dependências
 RUN npm ci
 
-FROM dependencies AS build
-
+# Copiar código-fonte
 COPY . .
-RUN DATABASE_URL="placeholder" npx prisma generate &&  \
-    npm run prisma:generate \
-    && npm run build
 
-FROM base AS production-dependencies
+# Gerar Prisma Client com variável temporária
+RUN DATABASE_URL="placeholder" npx prisma generate && \
+    npm run build && \
+    find dist -name "main.js"
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# Configuração da aplicação
+ENV NODE_ENV=development
+ENV PORT=7503
 
-FROM base AS runtime
+# Porta da aplicação
+EXPOSE 7503
 
-ENV NODE_ENV=production
-ENV PORT=3000
-
-COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json ./
-
-USER node
-
-EXPOSE 3000
-
-CMD ["node", "dist/main.js"]
+# Inicialização da aplicação
+CMD ["npm", "run", "start:prod"]
