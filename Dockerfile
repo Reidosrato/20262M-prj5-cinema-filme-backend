@@ -14,7 +14,7 @@ RUN npm ci
 FROM dependencies AS build
 
 COPY . .
-RUN DATABASE_URL="mysql://user:password@127.0.0.1:3306/cinema" \
+RUN DATABASE_URL="placeholder" npx prisma generate &&  \
     npm run prisma:generate \
     && npm run build
 
